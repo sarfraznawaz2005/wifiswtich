@@ -1,0 +1,34 @@
+#include <windows.h>
+#include "resource.h"
+
+IDI_APP ICON "app.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
+
+IDD_SETTINGS DIALOGEX 0, 0, 260, 200
+STYLE DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "WifiSwitch Settings"
+FONT 9, "Segoe UI"
+BEGIN
+    GROUPBOX        "Router", -1, 7, 7, 246, 62
+    LTEXT           "Address:", -1, 15, 20, 60, 8
+    EDITTEXT        IDC_HOST, 80, 18, 165, 12, ES_AUTOHSCROLL
+    LTEXT           "User name:", -1, 15, 36, 60, 8
+    EDITTEXT        IDC_USER, 80, 34, 165, 12, ES_AUTOHSCROLL
+    LTEXT           "Password:", -1, 15, 52, 60, 8
+    EDITTEXT        IDC_PASS, 80, 50, 165, 12, ES_AUTOHSCROLL | ES_PASSWORD
+
+    GROUPBOX        "Default Wi-Fi", -1, 7, 74, 246, 46
+    LTEXT           "Wi-Fi name:", -1, 15, 87, 60, 8
+    EDITTEXT        IDC_SSID0, 80, 85, 165, 12, ES_AUTOHSCROLL
+    LTEXT           "Wi-Fi password:", -1, 15, 103, 60, 8
+    EDITTEXT        IDC_KEY0, 80, 101, 165, 12, ES_AUTOHSCROLL | ES_PASSWORD
+
+    GROUPBOX        "Custom Wi-Fi (optional)", -1, 7, 125, 246, 46
+    LTEXT           "Wi-Fi name:", -1, 15, 138, 60, 8
+    EDITTEXT        IDC_SSID1, 80, 136, 165, 12, ES_AUTOHSCROLL
+    LTEXT           "Wi-Fi password:", -1, 15, 154, 60, 8
+    EDITTEXT        IDC_KEY1, 80, 152, 165, 12, ES_AUTOHSCROLL | ES_PASSWORD
+
+    DEFPUSHBUTTON   "Save", IDOK, 146, 179, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 179, 50, 14
+END

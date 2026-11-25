@@ -1,0 +1,9 @@
+#define IDI_APP       1
+#define IDD_SETTINGS  100
+#define IDC_HOST      101
+#define IDC_USER      102
+#define IDC_PASS      103
+#define IDC_SSID0     104
+#define IDC_KEY0      105
+#define IDC_SSID1     106
+#define IDC_KEY1      107
