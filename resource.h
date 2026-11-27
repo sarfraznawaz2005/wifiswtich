@@ -7,3 +7,4 @@
 #define IDC_KEY0      105
 #define IDC_SSID1     106
 #define IDC_KEY1      107
+#define IDC_RANDOM    108

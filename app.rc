@@ -4,7 +4,7 @@
 IDI_APP ICON "app.ico"
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 
-IDD_SETTINGS DIALOGEX 0, 0, 260, 200
+IDD_SETTINGS DIALOGEX 0, 0, 260, 214
 STYLE DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "WifiSwitch Settings"
 FONT 9, "Segoe UI"
@@ -23,12 +23,13 @@ BEGIN
     LTEXT           "Wi-Fi password:", -1, 15, 103, 60, 8
     EDITTEXT        IDC_KEY0, 80, 101, 165, 12, ES_AUTOHSCROLL | ES_PASSWORD
 
-    GROUPBOX        "Custom Wi-Fi (optional)", -1, 7, 125, 246, 46
+    GROUPBOX        "Custom Wi-Fi (optional)", -1, 7, 125, 246, 60
     LTEXT           "Wi-Fi name:", -1, 15, 138, 60, 8
     EDITTEXT        IDC_SSID1, 80, 136, 165, 12, ES_AUTOHSCROLL
     LTEXT           "Wi-Fi password:", -1, 15, 154, 60, 8
     EDITTEXT        IDC_KEY1, 80, 152, 165, 12, ES_AUTOHSCROLL | ES_PASSWORD
+    AUTOCHECKBOX    "Random name on each switch (same password)", IDC_RANDOM, 15, 168, 230, 10
 
-    DEFPUSHBUTTON   "Save", IDOK, 146, 179, 50, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 203, 179, 50, 14
+    DEFPUSHBUTTON   "Save", IDOK, 146, 193, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 203, 193, 50, 14
 END

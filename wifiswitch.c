@@ -8,6 +8,7 @@
 #ifndef _UNICODE
 #define _UNICODE
 #endif
+#define _CRT_RAND_S
 #include <windows.h>
 #include <shellapi.h>
 #include <winhttp.h>
@@ -17,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <stddef.h>
 #include "resource.h"
 
 #define WM_TRAY     (WM_APP + 1)
@@ -32,6 +34,7 @@ typedef struct {
     WCHAR host[64], user[64], pass[64];
     WCHAR ssid[2][33], key[2][64];
     int active; /* -1 = unknown */
+    int randName; /* custom: new random Wi-Fi name on each switch */
 } Config;
 
 enum { DONE_FAIL, DONE_OK, DONE_NO_WIFI, DONE_NO_CONNECT, DONE_NOT_SEEN };
@@ -42,6 +45,7 @@ static NOTIFYICONDATAW nid;
 static volatile LONG busy;
 static WCHAR cfgPath[MAX_PATH];
 static UINT wmTaskbarCreated;
+static WCHAR pendingName[33]; /* random custom name being applied */
 
 /* ---------- settings (DPAPI encrypted) ---------- */
 
@@ -63,7 +67,12 @@ static BOOL cfg_load(void)
     if (ReadFile(f, buf, sizeof buf, &n, NULL) && n) {
         DATA_BLOB in = { n, buf }, out = { 0, NULL };
         if (CryptUnprotectData(&in, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
-            if (out.cbData == sizeof cfg) { memcpy(&cfg, out.pbData, sizeof cfg); ok = TRUE; }
+            /* also accept files saved before randName existed */
+            if (out.cbData == sizeof cfg || out.cbData == offsetof(Config, randName)) {
+                memset(&cfg, 0, sizeof cfg);
+                memcpy(&cfg, out.pbData, out.cbData);
+                ok = TRUE;
+            }
             SecureZeroMemory(out.pbData, out.cbData);
             LocalFree(out.pbData);
         }
@@ -472,6 +481,7 @@ static DWORD WINAPI worker(LPVOID arg)
 {
     int idx = (int)(INT_PTR)arg, res;
     Config c = cfg;
+    if (idx == 1 && c.randName) wcscpy(c.ssid[1], pendingName);
     WCHAR *msg = calloc(256, sizeof(WCHAR));
 
     if (!router_set(&c, idx, msg, 255)) {
@@ -540,11 +550,12 @@ static void show_menu(void)
     for (int i = 0; i < 2; i++) {
         WCHAR t[80];
         UINT f = MF_STRING;
+        BOOL rnd = i == 1 && cfg.randName;
         _snwprintf(t, 79, L"%ls: %ls", i ? L"Custom" : L"Default",
-                   cfg.ssid[i][0] ? cfg.ssid[i] : L"(not set)");
+                   rnd ? L"new random name" : cfg.ssid[i][0] ? cfg.ssid[i] : L"(not set)");
         t[79] = 0;
         if (cfg.active == i) f |= MF_CHECKED;
-        if (!cfg.ssid[i][0] || busy) f |= MF_GRAYED;
+        if ((!cfg.ssid[i][0] && !rnd) || busy) f |= MF_GRAYED;
         AppendMenuW(m, f, ID_NET0 + i, t);
     }
     if (busy) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"Switching... please wait");
@@ -592,20 +603,29 @@ static INT_PTR CALLBACK dlg_proc(HWND d, UINT msg, WPARAM w, LPARAM l)
             SetDlgItemTextW(d, ids[i], f[i]);
             SendDlgItemMessageW(d, ids[i], EM_LIMITTEXT, caps[i] - 1, 0);
         }
+        CheckDlgButton(d, IDC_RANDOM, cfg.randName ? BST_CHECKED : BST_UNCHECKED);
+        EnableWindow(GetDlgItem(d, IDC_SSID1), !cfg.randName);
         return TRUE;
     }
     if (msg != WM_COMMAND) return FALSE;
+
+    if (LOWORD(w) == IDC_RANDOM) {
+        EnableWindow(GetDlgItem(d, IDC_SSID1), IsDlgButtonChecked(d, IDC_RANDOM) != BST_CHECKED);
+        return TRUE;
+    }
 
     if (LOWORD(w) == IDCANCEL) { EndDialog(d, IDCANCEL); return TRUE; }
     if (LOWORD(w) != IDOK) return FALSE;
 
     WCHAR v[7][64];
     const WCHAR *bad = NULL;
+    int rnd = IsDlgButtonChecked(d, IDC_RANDOM) == BST_CHECKED;
     for (int i = 0; i < 7; i++) GetDlgItemTextW(d, ids[i], v[i], caps[i]);
 
     if (!v[0][0] || !v[1][0] || !v[2][0]) bad = L"Fill in the router address, user name and password.";
     else if ((bad = check_ssid(v[3])) || (bad = check_key(v[4]))) ;
-    else if (v[5][0] || v[6][0]) {
+    else if (rnd && (bad = check_key(v[6]))) ;
+    else if (!rnd && (v[5][0] || v[6][0])) {
         if ((bad = check_ssid(v[5])) || (bad = check_key(v[6]))) ;
         else if (!wcscmp(v[3], v[5])) bad = L"The default and custom Wi-Fi names must be different.";
     }
@@ -616,7 +636,8 @@ static INT_PTR CALLBACK dlg_proc(HWND d, UINT msg, WPARAM w, LPARAM l)
     }
     for (int i = 0; i < 7; i++) wcscpy(f[i], v[i]);
     SecureZeroMemory(v, sizeof v);
-    if (!cfg.ssid[1][0] && cfg.active == 1) cfg.active = -1;
+    cfg.randName = rnd;
+    if (!cfg.ssid[1][0] && !rnd && cfg.active == 1) cfg.active = -1;
     if (!cfg_save()) MessageBoxW(d, L"Could not save the settings file.", L"WifiSwitch", MB_ICONERROR);
     wifi_save_profiles(&cfg); /* this PC then knows both networks */
     tray_update(NULL, NULL, 0);
@@ -625,6 +646,19 @@ static INT_PTR CALLBACK dlg_proc(HWND d, UINT msg, WPARAM w, LPARAM l)
 }
 
 /* ---------- main window ---------- */
+
+/* "WiFi-" + 8 random letters/digits */
+static void random_name(WCHAR *out)
+{
+    static const WCHAR abc[] = L"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    wcscpy(out, L"WiFi-");
+    for (int i = 0; i < 8; i++) {
+        unsigned int r;
+        if (rand_s(&r)) r = GetTickCount() * 2654435761u + i;
+        out[5 + i] = abc[r % 32];
+    }
+    out[13] = 0;
+}
 
 static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
@@ -640,6 +674,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         case ID_NET0:
         case ID_NET1:
             if (InterlockedCompareExchange(&busy, 1, 0) == 0) {
+                if (LOWORD(w) == ID_NET1 && cfg.randName) random_name(pendingName);
                 HANDLE t = CreateThread(NULL, 0, worker, (LPVOID)(INT_PTR)(LOWORD(w) - ID_NET0), 0, NULL);
                 if (t) {
                     CloseHandle(t);
@@ -664,7 +699,11 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     case WM_DONE: {
         WCHAR *m = (WCHAR *)l;
         int idx = LOWORD(w), res = HIWORD(w);
-        if (res != DONE_FAIL && res != DONE_NOT_SEEN) { cfg.active = idx; cfg_save(); }
+        if (res != DONE_FAIL && res != DONE_NOT_SEEN) {
+            cfg.active = idx;
+            if (idx == 1 && cfg.randName) wcscpy(cfg.ssid[1], pendingName);
+            cfg_save();
+        }
         busy = 0;
         tray_update(L"WifiSwitch", m && *m ? m : L"Done.", (res == DONE_FAIL || res == DONE_NOT_SEEN) ? NIIF_ERROR :
                     res == DONE_OK ? NIIF_INFO : NIIF_WARNING);
